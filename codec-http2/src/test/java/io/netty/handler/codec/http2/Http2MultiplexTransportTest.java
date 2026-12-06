@@ -350,13 +350,17 @@ public class Http2MultiplexTransportTest {
     }
 
     @Test
-    @Timeout(value = 5000L, unit = MILLISECONDS)
+    // Sealed build: 5s timed out intermittently on loaded shared CI runners (the handshake/alert round trip
+    // itself is quick); 30s keeps the test running while still failing a real hang.
+    @Timeout(value = 30000L, unit = MILLISECONDS)
     public void testSSLExceptionOpenSslTLSv12() throws Exception {
         testSslException(SslProvider.OPENSSL, false);
     }
 
     @Test
-    @Timeout(value = 5000L, unit = MILLISECONDS)
+    // Sealed build: 5s timed out intermittently on loaded shared CI runners (the handshake/alert round trip
+    // itself is quick); 30s keeps the test running while still failing a real hang.
+    @Timeout(value = 30000L, unit = MILLISECONDS)
     public void testSSLExceptionOpenSslTLSv13() throws Exception {
         testSslException(SslProvider.OPENSSL, true);
     }

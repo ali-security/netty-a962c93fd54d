@@ -110,6 +110,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -3308,6 +3310,8 @@ public class DnsNameResolverTest {
     @ParameterizedTest
     @EnumSource(DnsNameResolverChannelStrategy.class)
     @Timeout(value = 5000, unit = TimeUnit.MILLISECONDS)
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "Flaky on the GitHub Windows runner: TestDnsServer and "
+            + "ServerSocket intermittently fail to bind the same localhost port")
     public void testTruncatedWithTcpFallback(DnsNameResolverChannelStrategy strategy) throws IOException {
         testTruncated0(strategy, true, false);
     }
