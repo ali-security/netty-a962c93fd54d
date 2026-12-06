@@ -19,11 +19,15 @@ package io.netty.handler.codec.compression;
 import com.aayushatharva.brotli4j.encoder.BrotliOutputStream;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.CompositeByteBuf;
+import io.netty.buffer.PooledByteBufAllocator;
 import io.netty.buffer.Unpooled;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.embedded.EmbeddedChannel;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -149,6 +153,56 @@ public class BrotliDecoderTest {
 
         decompressedBuf.release();
         data.release();
+    }
+
+    @Test
+    public void testHighlyCompressedInputIsForwardedWhileDecompressing() {
+        // A small input that decompresses to 64 MiB. The decoder must hand the output downstream while it
+        // decompresses instead of first collecting all of it in memory.
+        final int chunkSize = 1024 * 1024;
+        final int numberOfChunks = 64;
+        final long memoryLimit = chunkSize * 32L;
+
+        EmbeddedChannel encoder = new EmbeddedChannel(new BrotliEncoder());
+        ByteBuf compressed = Unpooled.buffer();
+        for (int i = 0; i <= numberOfChunks; i++) {
+            if (i < numberOfChunks) {
+                encoder.writeOutbound(Unpooled.wrappedBuffer(new byte[chunkSize]));
+            } else {
+                encoder.finish();
+            }
+            for (;;) {
+                ByteBuf buf = encoder.readOutbound();
+                if (buf == null) {
+                    break;
+                }
+                compressed.writeBytes(buf);
+                buf.release();
+            }
+        }
+
+        final PooledByteBufAllocator allocator = new PooledByteBufAllocator(false);
+        final long[] received = new long[1];
+        final long[] maxUsedMemory = new long[1];
+        EmbeddedChannel decoder = new EmbeddedChannel(new BrotliDecoder(), new ChannelInboundHandlerAdapter() {
+            @Override
+            public void channelRead(ChannelHandlerContext ctx, Object msg) {
+                ByteBuf buf = (ByteBuf) msg;
+                try {
+                    received[0] += buf.readableBytes();
+                    maxUsedMemory[0] = Math.max(maxUsedMemory[0],
+                            allocator.metric().usedHeapMemory() + allocator.metric().usedDirectMemory());
+                } finally {
+                    buf.release();
+                }
+            }
+        });
+        decoder.config().setAllocator(allocator);
+        decoder.writeInbound(compressed);
+        decoder.finishAndReleaseAll();
+
+        assertEquals((long) chunkSize * numberOfChunks, received[0]);
+        assertTrue(maxUsedMemory[0] < memoryLimit, "used " + maxUsedMemory[0] + " bytes");
     }
 
     private static ByteBuf readDecompressed(final EmbeddedChannel channel) {
